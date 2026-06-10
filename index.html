@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Pac-Man Perfect Classic</title>
+
+<style>
+body{
+margin:0;
+background:black;
+display:flex;
+justify-content:center;
+align-items:center;
+height:100vh;
+font-family:Arial;
+color:white;
+}
+
+canvas{
+background:black;
+border:2px solid #fff;
+image-rendering: pixelated;
+}
+
+#ui{
+position:absolute;
+top:10px;
+left:10px;
+background:rgba(0,0,0,0.6);
+padding:10px;
+font-size:14px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="ui">
+Score: <span id="score">0</span>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+
+// ================= MAP (CLASSIC STYLE) =================
+// 0 = dot
+// 1 = wall
+// P = power pellet
+
+const TILE=20;
+
+const MAP=[
+"111111111111111111",
+"1.................1",
+"1.111.111111.1111.1",
+"1.P..............P1",
+"1.111.1.11.1.1111.1",
+"1......1....1.....1",
+"11111.111111.11111",
+"1..................1",
+"1.1111.111111.1111.1",
+"1P.................1",
+"11111111111111111111"
+];
+
+const ROWS=MAP.length;
+const COLS=MAP[0].length;
+
+// ================= CANVAS =================
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+canvas.width=COLS*TILE;
+canvas.height=ROWS*TILE;
+
+// ================= PLAYER =================
+let p={
+x:1,
+y:1,
+dir:{x:0,y:0}
+};
+
+// ================= GHOST (1 AI ONLY) =================
+let g={
+x:COLS-2,
+y:ROWS-2,
+dir:{x:0,y:0},
+frightened:false
+};
+
+// ================= GAME =================
+let score=0;
+
+// ================= INPUT =================
+document.addEventListener("keydown",e=>{
+if(e.key=="ArrowUp") p.dir={x:0,y:-1};
+if(e.key=="ArrowDown") p.dir={x:0,y:1};
+if(e.key=="ArrowLeft") p.dir={x:-1,y:0};
+if(e.key=="ArrowRight") p.dir={x:1,y:0};
+});
+
+// ================= COLLISION =================
+function wall(x,y){
+return MAP[y] && MAP[y][x]=="1";
+}
+
+// ================= PLAYER MOVE =================
+function movePlayer(){
+
+let nx=p.x+p.dir.x;
+let ny=p.y+p.dir.y;
+
+// tunnel
+if(nx<0) nx=COLS-1;
+if(nx>=COLS) nx=0;
+
+if(!wall(nx,ny)){
+p.x=nx;
+p.y=ny;
+}
+
+// eat dot
+if(MAP[p.y][p.x]=="."){
+MAP[p.y]=replace(MAP[p.y],p.x," ");
+score+=10;
+document.getElementById("score").innerText=score;
+}
+
+// power pellet
+if(MAP[p.y][p.x]=="P"){
+MAP[p.y]=replace(MAP[p.y],p.x," ");
+score+=50;
+g.frightened=true;
+setTimeout(()=>g.frightened=false,5000);
+}
+
+// win check
+let dots=0;
+for(let y=0;y<ROWS;y++){
+for(let x=0;x<COLS;x++){
+if(MAP[y][x]=="."||MAP[y][x]=="P") dots++;
+}
+}
+
+if(dots==0){
+alert("YOU WIN!");
+location.reload();
+}
+
+}
+
+// ================= GHOST AI (SIMPLE BUT SMART) =================
+function moveGhost(){
+
+// distance vector to player
+let dx=p.x-g.x;
+let dy=p.y-g.y;
+
+// frightened mode → random move
+let moves=[
+{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}
+];
+
+let best;
+
+if(g.frightened){
+best=moves[Math.floor(Math.random()*4)];
+}else{
+
+// chase but slow & predictable
+if(Math.abs(dx)>Math.abs(dy)){
+best={x:dx>0?1:-1,y:0};
+}else{
+best={x:0,y:dy>0?1:-1};
+}
+
+// avoid direct collision too fast (make it fair)
+if(Math.random()<0.3){
+best=moves[Math.floor(Math.random()*4)];
+}
+
+}
+
+// try move
+let nx=g.x+best.x;
+let ny=g.y+best.y;
+
+if(!wall(nx,ny)){
+g.x=nx;
+g.y=ny;
+}
+
+// collision
+if(g.x==p.x && g.y==p.y){
+if(g.frightened){
+g.x=COLS-2;
+g.y=ROWS-2;
+score+=200;
+}else{
+alert("Game Over! Score: "+score);
+location.reload();
+}
+}
+
+}
+
+// ================= UTIL =================
+function replace(str,i,ch){
+return str.substring(0,i)+ch+str.substring(i+1);
+}
+
+// ================= DRAW =================
+function draw(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+// MAP
+for(let y=0;y<ROWS;y++){
+for(let x=0;x<COLS;x++){
+
+if(MAP[y][x]=="1"){
+ctx.fillStyle="blue";
+ctx.fillRect(x*TILE,y*TILE,TILE,TILE);
+}
+
+if(MAP[y][x]=="."){
+ctx.fillStyle="white";
+ctx.beginPath();
+ctx.arc(x*TILE+10,y*TILE+10,2,0,Math.PI*2);
+ctx.fill();
+}
+
+if(MAP[y][x]=="P"){
+ctx.fillStyle="orange";
+ctx.beginPath();
+ctx.arc(x*TILE+10,y*TILE+10,5,0,Math.PI*2);
+ctx.fill();
+}
+
+}
+}
+
+// PLAYER (smooth mouth animation)
+let t=Math.abs(Math.sin(Date.now()*0.008))*0.5;
+
+ctx.fillStyle="yellow";
+ctx.beginPath();
+ctx.arc(
+p.x*TILE+10,
+p.y*TILE+10,
+8,
+t,
+Math.PI*2-t
+);
+ctx.lineTo(p.x*TILE+10,p.y*TILE+10);
+ctx.fill();
+
+// GHOST
+ctx.fillStyle=g.frightened?"cyan":"red";
+ctx.beginPath();
+ctx.arc(
+g.x*TILE+10,
+g.y*TILE+10,
+8,0,Math.PI*2
+);
+ctx.fill();
+
+}
+
+// ================= GAME LOOP (SLOW & STABLE) =================
+function loop(){
+movePlayer();
+moveGhost();
+draw();
+setTimeout(loop,140); // SLOW ARCADE FEEL
+}
+
+loop();
+
+</script>
+
+</body>
+</html>
